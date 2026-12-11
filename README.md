@@ -35,23 +35,19 @@ StockFlow is a web-based inventory and warehouse management application develope
 
 ## Project Structure
 
-```text
-StockFlow/
-├── backend/
-│   ├── app/
-│   │   ├── routers/
-│   │   ├── main.py
-│   │   ├── models.py
-│   │   ├── schemas.py
-│   │   └── security.py
-│   └── requirements.txt
-├── src/
-├── public/
-├── package.json
-└── README.md
-```
-
-## Installation
+    StockFlow/
+    ├── backend/
+    │   ├── app/
+    │   │   ├── routers/
+    │   │   ├── main.py
+    │   │   ├── models.py
+    │   │   ├── schemas.py
+    │   │   └── security.py
+    │   └── requirements.txt
+    ├── src/
+    ├── public/
+    ├── package.json
+    └── README.md
 
 ### Backend
 
