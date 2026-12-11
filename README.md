@@ -88,3 +88,14 @@ Under development.
 ## Credits
 
 The frontend is based on the ArchitectUI Vue 3 dashboard template by DashboardPack. Original template attribution and license notices are retained. Third-party components remain subject to their respective licenses.
+
+## 📸 Proje Ekran Görüntüleri
+
+![StockFlow 1](screenshots/Ekran%20Resmi%202026-12-11%2019.41.49.png)
+![StockFlow 2](screenshots/Ekran%20Resmi%202026-12-11%2019.41.54.png)
+![StockFlow 3](screenshots/Ekran%20Resmi%202026-12-11%2019.42.07.png)
+![StockFlow 4](screenshots/Ekran%20Resmi%202026-12-11%2019.42.18.png)
+![StockFlow 5](screenshots/Ekran%20Resmi%202026-12-11%2019.42.26.png)
+![StockFlow 6](screenshots/Ekran%20Resmi%202026-12-11%2019.42.35.png)
+![StockFlow 7](screenshots/Ekran%20Resmi%202026-12-11%2019.42.42.png)
+![StockFlow 8](screenshots/Ekran%20Resmi%202026-12-11%2019.42.50.png)
