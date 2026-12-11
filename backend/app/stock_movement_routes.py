@@ -10,10 +10,13 @@ from app.models import (
     Product
 )
 from app.schemas import StockMovementCreate, StockMovementResponse
+from app.routers.auth import get_current_user, require_manager
+
 
 router = APIRouter(
     prefix="/api/stock-movements",
-    tags=["Stock Movements"]
+    tags=["Stock Movements"],
+    dependencies=[Depends(get_current_user)]
 )
 
 
@@ -25,17 +28,26 @@ def get_db():
         db.close()
 
 
+# STOK HAREKETLERİNİ LİSTELE
 @router.get("/", response_model=list[StockMovementResponse])
-def get_movements(db: Session = Depends(get_db)):
+def get_movements(
+    db: Session = Depends(get_db)
+):
     return db.query(StockMovement).order_by(
         StockMovement.id.desc()
     ).all()
 
 
-@router.post("/", response_model=StockMovementResponse, status_code=201)
+# STOK HAREKETİ OLUŞTUR
+@router.post(
+    "/",
+    response_model=StockMovementResponse,
+    status_code=201
+)
 def create_movement(
     movement: StockMovementCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(require_manager)
 ):
     if movement.movement_type not in ["in", "out"]:
         raise HTTPException(
@@ -75,21 +87,39 @@ def create_movement(
     ).first()
 
     if not warehouse:
-        raise HTTPException(status_code=404, detail="Depo bulunamadı.")
+        raise HTTPException(
+            status_code=404,
+            detail="Depo bulunamadı."
+        )
 
-    product = db.query(Product).filter(
-    Product.id == movement.product_id,
-    Product.is_active == True
-).with_for_update().first()
+    product = (
+        db.query(Product)
+        .filter(
+            Product.id == movement.product_id,
+            Product.is_active == True
+        )
+        .with_for_update()
+        .first()
+    )
+
     if not product:
-        raise HTTPException(status_code=404, detail="Ürün bulunamadı.")
+        raise HTTPException(
+            status_code=404,
+            detail="Ürün bulunamadı."
+        )
 
-    stock = db.query(WarehouseStock).filter(
-        WarehouseStock.warehouse_id == movement.warehouse_id,
-        WarehouseStock.product_id == movement.product_id
-    ).with_for_update().first()
+    stock = (
+        db.query(WarehouseStock)
+        .filter(
+            WarehouseStock.warehouse_id == movement.warehouse_id,
+            WarehouseStock.product_id == movement.product_id
+        )
+        .with_for_update()
+        .first()
+    )
 
     if movement.movement_type == "in":
+
         if stock:
             stock.quantity += movement.quantity
         else:
@@ -103,6 +133,7 @@ def create_movement(
         product.stock += movement.quantity
 
     else:
+
         if not stock or stock.quantity < movement.quantity:
             raise HTTPException(
                 status_code=400,
@@ -128,7 +159,14 @@ def create_movement(
     )
 
     db.add(new_movement)
-    db.commit()
-    db.refresh(new_movement)
 
-    return new_movement
+    try:
+        db.commit()
+        db.refresh(new_movement)
+        return new_movement
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Stok hareketi kaydedilirken bir hata oluştu."
+        )

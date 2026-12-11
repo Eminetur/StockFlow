@@ -1,4 +1,3 @@
-
 from typing import Optional
 
 from fastapi import APIRouter, Depends
@@ -7,10 +6,13 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import CompanySettings
+from app.routers.auth import get_current_user, require_admin
+
 
 router = APIRouter(
     prefix="/api/settings",
-    tags=["Company Settings"]
+    tags=["Company Settings"],
+    dependencies=[Depends(get_current_user)]
 )
 
 
@@ -22,8 +24,11 @@ class CompanySettingsUpdate(BaseModel):
     address: Optional[str] = None
 
 
+# ŞİRKET BİLGİLERİNİ GETİR
 @router.get("/company")
-def get_company_settings(db: Session = Depends(get_db)):
+def get_company_settings(
+    db: Session = Depends(get_db)
+):
     settings = db.query(CompanySettings).filter(
         CompanySettings.id == 1
     ).first()
@@ -44,10 +49,12 @@ def get_company_settings(db: Session = Depends(get_db)):
     }
 
 
+# ŞİRKET BİLGİLERİNİ GÜNCELLE
 @router.put("/company")
 def update_company_settings(
     data: CompanySettingsUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(require_admin)
 ):
     settings = db.query(CompanySettings).filter(
         CompanySettings.id == 1

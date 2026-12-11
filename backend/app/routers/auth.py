@@ -216,7 +216,32 @@ def get_sessions(
         }
         for session in sessions
     ]
+# ==========================================
+# ROLE-BASED AUTHORIZATION
+# ==========================================
 
+def require_admin(
+    current_user: User = Depends(get_current_user)
+):
+    if current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bu işlem için yönetici yetkisi gerekiyor."
+        )
+
+    return current_user
+
+
+def require_manager(
+    current_user: User = Depends(get_current_user)
+):
+    if current_user.role not in ["admin", "manager"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bu işlem için yönetici veya müdür yetkisi gerekiyor."
+        )
+
+    return current_user
 
 # ==========================================
 # REVOKE ONE SESSION

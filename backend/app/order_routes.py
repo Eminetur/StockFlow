@@ -5,10 +5,13 @@ from sqlalchemy.orm import Session
 from app.database import SessionLocal
 from app.models import Order, OrderItem, Product, WarehouseStock, Warehouse
 from app.schemas import OrderCreate, OrderResponse, OrderStatusUpdate
+from app.routers.auth import get_current_user, require_manager, require_admin
+
 
 router = APIRouter(
     prefix="/api/orders",
-    tags=["Orders"]
+    tags=["Orders"],
+    dependencies=[Depends(get_current_user)]
 )
 
 
@@ -20,24 +23,38 @@ def get_db():
         db.close()
 
 
+# SİPARİŞLERİ LİSTELE
 @router.get("/", response_model=list[OrderResponse])
 def get_orders(db: Session = Depends(get_db)):
     return db.query(Order).order_by(Order.id.desc()).all()
 
 
+# SİPARİŞ DETAYI
 @router.get("/{order_id}", response_model=OrderResponse)
-def get_order(order_id: int, db: Session = Depends(get_db)):
-    order = db.query(Order).filter(Order.id == order_id).first()
+def get_order(
+    order_id: int,
+    db: Session = Depends(get_db)
+):
+    order = db.query(Order).filter(
+        Order.id == order_id
+    ).first()
 
     if not order:
-        raise HTTPException(status_code=404, detail="Sipariş bulunamadı.")
+        raise HTTPException(
+            status_code=404,
+            detail="Sipariş bulunamadı."
+        )
 
     return order
 
 
+# SİPARİŞ OLUŞTUR
 @router.post("/", response_model=OrderResponse, status_code=201)
-def create_order(order_data: OrderCreate, db: Session = Depends(get_db)):
-
+def create_order(
+    order_data: OrderCreate,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_manager)
+):
     if not order_data.items:
         raise HTTPException(
             status_code=400,
@@ -50,7 +67,9 @@ def create_order(order_data: OrderCreate, db: Session = Depends(get_db)):
             detail="Yeni sipariş yalnızca beklemede veya hazırlanıyor durumunda oluşturulabilir."
         )
 
-    if db.query(Order).filter(Order.order_no == order_data.order_no).first():
+    if db.query(Order).filter(
+        Order.order_no == order_data.order_no
+    ).first():
         raise HTTPException(
             status_code=409,
             detail="Bu sipariş numarası zaten kullanılıyor."
@@ -61,7 +80,10 @@ def create_order(order_data: OrderCreate, db: Session = Depends(get_db)):
     ).first()
 
     if not warehouse:
-        raise HTTPException(status_code=404, detail="Depo bulunamadı.")
+        raise HTTPException(
+            status_code=404,
+            detail="Depo bulunamadı."
+        )
 
     try:
         total_amount = 0
@@ -75,9 +97,12 @@ def create_order(order_data: OrderCreate, db: Session = Depends(get_db)):
                     detail="Ürün miktarı sıfırdan büyük olmalıdır."
                 )
 
-            product = db.query(Product).filter(
-                Product.id == item.product_id
-            ).with_for_update().first()
+            product = (
+                db.query(Product)
+                .filter(Product.id == item.product_id)
+                .with_for_update()
+                .first()
+            )
 
             if not product:
                 raise HTTPException(
@@ -85,10 +110,15 @@ def create_order(order_data: OrderCreate, db: Session = Depends(get_db)):
                     detail=f"Ürün bulunamadı: {item.product_id}"
                 )
 
-            stock = db.query(WarehouseStock).filter(
-                WarehouseStock.warehouse_id == order_data.warehouse_id,
-                WarehouseStock.product_id == item.product_id
-            ).with_for_update().first()
+            stock = (
+                db.query(WarehouseStock)
+                .filter(
+                    WarehouseStock.warehouse_id == order_data.warehouse_id,
+                    WarehouseStock.product_id == item.product_id
+                )
+                .with_for_update()
+                .first()
+            )
 
             if not stock or stock.quantity < item.quantity:
                 raise HTTPException(
@@ -142,11 +172,13 @@ def create_order(order_data: OrderCreate, db: Session = Depends(get_db)):
         raise
 
 
+# SİPARİŞ DURUMU GÜNCELLE
 @router.patch("/{order_id}/status", response_model=OrderResponse)
 def update_order_status(
     order_id: int,
     status_data: OrderStatusUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(require_manager)
 ):
     try:
         order = (
@@ -157,26 +189,44 @@ def update_order_status(
         )
 
         if not order:
-            raise HTTPException(status_code=404, detail="Sipariş bulunamadı.")
+            raise HTTPException(
+                status_code=404,
+                detail="Sipariş bulunamadı."
+            )
 
         allowed_statuses = [
-            "pending", "processing", "shipped",
-            "delivered", "cancelled"
+            "pending",
+            "processing",
+            "shipped",
+            "delivered",
+            "cancelled"
         ]
 
-        allowed_payments = ["pending", "paid", "failed", "refunded"]
+        allowed_payments = [
+            "pending",
+            "paid",
+            "failed",
+            "refunded"
+        ]
 
         if status_data.status not in allowed_statuses:
-            raise HTTPException(status_code=400, detail="Geçersiz sipariş durumu.")
+            raise HTTPException(
+                status_code=400,
+                detail="Geçersiz sipariş durumu."
+            )
 
         if (
             status_data.payment_status is not None
             and status_data.payment_status not in allowed_payments
         ):
-            raise HTTPException(status_code=400, detail="Geçersiz ödeme durumu.")
+            raise HTTPException(
+                status_code=400,
+                detail="Geçersiz ödeme durumu."
+            )
 
         # İlk kez iptal ediliyorsa stokları geri yükle.
         if order.status != "cancelled" and status_data.status == "cancelled":
+
             for item in order.items:
                 if item.product_id is None:
                     continue
@@ -194,11 +244,13 @@ def update_order_status(
                 if stock:
                     stock.quantity += item.quantity
                 else:
-                    db.add(WarehouseStock(
-                        warehouse_id=order.warehouse_id,
-                        product_id=item.product_id,
-                        quantity=item.quantity
-                    ))
+                    db.add(
+                        WarehouseStock(
+                            warehouse_id=order.warehouse_id,
+                            product_id=item.product_id,
+                            quantity=item.quantity
+                        )
+                    )
 
                 product = (
                     db.query(Product)
@@ -212,6 +264,7 @@ def update_order_status(
 
         # İptal edilmiş sipariş yeniden aktif ediliyorsa stokları düş.
         if order.status == "cancelled" and status_data.status != "cancelled":
+
             for item in order.items:
                 if item.product_id is None:
                     continue
@@ -263,9 +316,13 @@ def update_order_status(
         raise
 
 
+# SİPARİŞ SİL
 @router.delete("/{order_id}")
-def delete_order(order_id: int, db: Session = Depends(get_db)):
-
+def delete_order(
+    order_id: int,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_admin)
+):
     try:
         order = (
             db.query(Order)
@@ -280,7 +337,7 @@ def delete_order(order_id: int, db: Session = Depends(get_db)):
                 detail="Sipariş bulunamadı."
             )
 
-        # Daha önce iptal edilmiş siparişin stoğu zaten iade edildi.
+        # İptal edilmiş siparişin stoğu zaten iade edildi.
         # Bu nedenle tekrar stok eklemiyoruz.
         if order.status != "cancelled":
 

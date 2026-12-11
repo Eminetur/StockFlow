@@ -5,10 +5,13 @@ from sqlalchemy.orm import Session
 from app.database import SessionLocal
 from app.models import Warehouse, WarehouseStock, Product
 from app.schemas import WarehouseStockCreate, WarehouseStockResponse
+from app.routers.auth import get_current_user, require_manager
+
 
 router = APIRouter(
     prefix="/api/warehouses",
-    tags=["Warehouse Stocks"]
+    tags=["Warehouse Stocks"],
+    dependencies=[Depends(get_current_user)]
 )
 
 
@@ -20,10 +23,7 @@ def get_db():
         db.close()
 
 
-# ==========================================
 # DEPODAKİ STOKLARI LİSTELE
-# ==========================================
-
 @router.get(
     "/{warehouse_id}/stocks",
     response_model=list[WarehouseStockResponse]
@@ -55,10 +55,7 @@ def get_warehouse_stocks(
     return stocks
 
 
-# ==========================================
 # DEPOYA ÜRÜN EKLE
-# ==========================================
-
 @router.post(
     "/{warehouse_id}/stocks",
     response_model=WarehouseStockResponse,
@@ -67,7 +64,8 @@ def get_warehouse_stocks(
 def add_stock_to_warehouse(
     warehouse_id: int,
     stock: WarehouseStockCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(require_manager)
 ):
     try:
         warehouse = db.query(Warehouse).filter(

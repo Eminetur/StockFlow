@@ -5,10 +5,12 @@ from sqlalchemy.orm import Session
 from app.database import SessionLocal
 from app.models import Product, Category, WarehouseStock
 from app.schemas import ProductCreate, ProductResponse
+from app.routers.auth import get_current_user, require_manager
 
 router = APIRouter(
     prefix="/api/products",
-    tags=["Products"]
+    tags=["Products"],
+    dependencies=[Depends(get_current_user)]
 )
 
 
@@ -39,7 +41,10 @@ def get_products(db: Session = Depends(get_db)):
 # ==========================================
 
 @router.get("/{product_id}", response_model=ProductResponse)
-def get_product(product_id: int, db: Session = Depends(get_db)):
+def get_product(
+    product_id: int,
+    db: Session = Depends(get_db)
+):
     product = db.query(Product).filter(
         Product.id == product_id,
         Product.is_active == True
@@ -56,12 +61,14 @@ def get_product(product_id: int, db: Session = Depends(get_db)):
 
 # ==========================================
 # CREATE PRODUCT
+# ADMIN + MANAGER
 # ==========================================
 
 @router.post("/", response_model=ProductResponse, status_code=201)
 def create_product(
     product: ProductCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(require_manager)
 ):
     existing = db.query(Product).filter(
         Product.sku == product.sku
@@ -90,8 +97,6 @@ def create_product(
             detail="Fiyat ve minimum stok negatif olamaz."
         )
 
-    # Stok başlangıçta sıfırdır.
-    # İlk stok depo üzerinden ayrıca eklenecektir.
     product_data = product.model_dump(exclude={"stock"})
 
     new_product = Product(
@@ -108,13 +113,15 @@ def create_product(
 
 # ==========================================
 # UPDATE PRODUCT
+# ADMIN + MANAGER
 # ==========================================
 
 @router.put("/{product_id}", response_model=ProductResponse)
 def update_product(
     product_id: int,
     product: ProductCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(require_manager)
 ):
     existing = db.query(Product).filter(
         Product.id == product_id,
@@ -155,7 +162,6 @@ def update_product(
             detail="Bu stok kodu başka bir üründe kullanılıyor."
         )
 
-    # Stok miktarını doğrudan değiştirmiyoruz.
     product_data = product.model_dump(exclude={"stock"})
 
     for key, value in product_data.items():
@@ -169,16 +175,14 @@ def update_product(
 
 # ==========================================
 # DELETE PRODUCT (SOFT DELETE)
-# ==========================================
-
-# ==========================================
-# DELETE PRODUCT (SOFT DELETE)
+# ADMIN + MANAGER
 # ==========================================
 
 @router.delete("/{product_id}")
 def delete_product(
     product_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(require_manager)
 ):
     try:
         product = db.query(Product).filter(
@@ -192,7 +196,6 @@ def delete_product(
                 detail="Ürün bulunamadı."
             )
 
-        # Ürünün depolardaki stok kayıtlarını kontrol et
         warehouse_stocks = db.query(WarehouseStock).filter(
             WarehouseStock.product_id == product_id
         ).all()
@@ -201,14 +204,12 @@ def delete_product(
             stock.quantity for stock in warehouse_stocks
         )
 
-        # Stok varsa ürünün pasife alınmasını engelle
         if total_stock > 0:
             raise HTTPException(
                 status_code=400,
                 detail=f"Bu ürünün depolarda toplam {total_stock} adet stoğu var. Önce stokları sıfırlamalısınız."
             )
 
-        # Stok yoksa ürünü pasife al
         product.is_active = False
 
         db.commit()
