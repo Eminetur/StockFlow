@@ -1,10 +1,7 @@
-
 import { createRouter, createWebHistory } from 'vue-router'
 
 const router = createRouter({
-  history: createWebHistory(
-    import.meta.env.PROD ? '/architectui-vue-free/' : '/'
-  ),
+  history: createWebHistory(import.meta.env.BASE_URL),
 
   scrollBehavior() {
     return { top: 0, behavior: 'smooth' }

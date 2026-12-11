@@ -1,4 +1,6 @@
 
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -15,8 +17,10 @@ from app.routers import users
 from app.routers import auth
 from app.company_settings_routes import router as company_settings_router
 
+
 # Veritabanı tablolarını oluştur
 Base.metadata.create_all(bind=engine)
+
 
 app = FastAPI(
     title="StockFlow API",
@@ -24,17 +28,27 @@ app = FastAPI(
     version="1.0.0"
 )
 
+
+# Frontend adreslerini ortam değişkeninden al
+frontend_origins = os.getenv(
+    "FRONTEND_ORIGINS",
+    "http://localhost:8087,http://localhost:8088"
+)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "http://localhost:8087",
-        "http://localhost:8088"
+        origin.strip()
+        for origin in frontend_origins.split(",")
+        if origin.strip()
     ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+
+# API rotaları
 app.include_router(category_router)
 app.include_router(product_router)
 app.include_router(warehouse_router)

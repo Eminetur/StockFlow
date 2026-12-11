@@ -1,16 +1,14 @@
-
 import axios from 'axios'
 
 const api = axios.create({
-  baseURL: 'http://127.0.0.1:8001/api',
+  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8001/api',
   headers: {
     'Content-Type': 'application/json'
   }
 })
 
-// Giriş yapılmışsa token'ı otomatik gönder.
 api.interceptors.request.use(
-  (config) => {
+  config => {
     const token = localStorage.getItem('stockflow_token')
 
     if (token) {
@@ -19,7 +17,7 @@ api.interceptors.request.use(
 
     return config
   },
-  (error) => Promise.reject(error)
+  error => Promise.reject(error)
 )
 
 export default api
